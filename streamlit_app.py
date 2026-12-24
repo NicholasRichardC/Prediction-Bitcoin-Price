@@ -89,6 +89,7 @@ lo = (D.test_dates[0] + timedelta(days=P.H)).date()
 hi = (base.index[-1] + timedelta(days=P.H)).date()
 target = k1.date_input("Tanggal yang diprediksi", value=hi, min_value=lo, max_value=hi, format="YYYY-MM-DD")
 model = DEFAULT
+st.markdown("**Model: GRU + SHAP**")
 
 t = pd.Timestamp(target - timedelta(days=P.H))
 if t not in base.index:
