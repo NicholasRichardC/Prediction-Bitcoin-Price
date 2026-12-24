@@ -1,0 +1,10 @@
+streamlit>=1.50
+tensorflow
+keras==3.16.0
+scikit-learn==1.10.0
+scipy
+pandas
+numpy
+joblib
+requests
+yfinance
