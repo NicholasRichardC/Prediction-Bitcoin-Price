@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prediksi Bitcoin 7 hari</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@500;700&family=Space+Mono&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0e1420;--line:#263149;--ink:#e9edf5;--mute:#93a0b8;--btc:#f7931a;--act:#7fb2ff}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Syne,sans-serif}
+main{max-width:900px;margin:auto;padding:32px 20px}
+h1{font-size:1.6rem;margin:0} h2{font-size:1.15rem;margin:40px 0 12px}
+.num,svg text,select,td{font-family:'Space Mono',monospace}
+.bar{display:flex;gap:12px;flex-wrap:wrap;justify-content:space-between;align-items:center}
+input,select,button{background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:8px 12px;border-radius:4px;font-size:.9rem}
+button{cursor:pointer;font-family:inherit}
+.hero{border-block:1px solid var(--line);padding:24px 0;margin-top:24px}
+.big{font-size:clamp(2.2rem,8vw,4rem);color:var(--btc);line-height:1.15}
+.mute{color:var(--mute);font-size:.9rem} .warn{color:var(--btc)}
+svg{width:100%;height:auto}
+table{border-collapse:collapse} td,th{padding:4px 24px 4px 0;text-align:left;white-space:nowrap} .geser{overflow-x:auto}
+</style>
+</head>
+<body>
+<main id="root">Memuat…</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script>
+const h = React.createElement, {useState, useEffect} = React;
+const usd = v => '$' + v.toLocaleString('en-US', {maximumFractionDigits: 0});
+const get = async url => {
+  const r = await fetch(url), j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.detail || 'Server gagal memproses. Cek terminal uvicorn.');
+  return j;
+};
+
+// Grafik garis: series = [{nama, warna, titik:[[indeks, nilai]], putus}]
+function Grafik({series, tanggal}) {
+  const all = series.flatMap(s => s.titik.map(p => p[1]));
+  const min = Math.min(...all), max = Math.max(...all), n = tanggal.length - 1;
+  const x = i => 70 + i / n * 815, y = v => 270 - (v - min) / (max - min || 1) * 250;
+  return h('div', null,
+    h('svg', {viewBox: '0 0 900 300', role: 'img', 'aria-label': 'Grafik harga Bitcoin'},
+      [min, (min + max) / 2, max].map(v => h('g', {key: v},
+        h('line', {x1: 70, x2: 885, y1: y(v), y2: y(v), stroke: 'var(--line)'}),
+        h('text', {x: 0, y: y(v) + 4, fill: 'var(--mute)', fontSize: 12}, usd(v)))),
+      series.map(s => h('polyline', {key: s.nama, fill: 'none', stroke: s.warna, strokeWidth: 2,
+        strokeDasharray: s.putus ? '6 5' : null,
+        points: s.titik.map(([i, v]) => x(i) + ',' + y(v)).join(' ')})),
+      h('text', {x: 70, y: 295, fill: 'var(--mute)', fontSize: 12}, tanggal[0]),
+      h('text', {x: 885, y: 295, fill: 'var(--mute)', fontSize: 12, textAnchor: 'end'}, tanggal[n])),
+    h('div', {className: 'mute'}, series.map(s =>
+      h('span', {key: s.nama, style: {color: s.warna, marginRight: 16}}, s.nama))));
+}
+
+const arah = (nanti, awal) => nanti > awal ? 'naik' : 'turun';
+const Tabel = (judul, baris) => h('div', {className: 'geser'}, h('table', null,
+  h('thead', null, h('tr', null, judul.map(j => h('th', {key: j}, j)))),
+  h('tbody', null, baris.map((b, i) => h('tr', {key: i}, b.map((s, k) => h('td', {key: k}, s)))))));
+
+function App() {
+  const [log, setLog] = useState();
+  const [list, setList] = useState([]), [model, setModel] = useState('');
+  const [pred, setPred] = useState(), [test, setTest] = useState(), [err, setErr] = useState('');
+  const [refresh, setRefresh] = useState(0);
+  const [tgl, setTgl] = useState(''), [batas, setBatas] = useState({});
+
+  useEffect(() => {
+    get('/api/models').then(j => {setList(j.models); setModel(j.default)}).catch(e => setErr(e.message));
+  }, []);
+  useEffect(() => {
+    if (!model) return;
+    let aktif = true; // abaikan jawaban dari pilihan model sebelumnya
+    setPred(null); setErr('');
+    get(`/api/predict?model=${model}&refresh=${refresh > 0}` + (tgl && `&tanggal=${tgl}`))
+      .then(j => {if (aktif) {setPred(j); setBatas(j)}}).catch(e => aktif && setErr(e.message));
+    return () => {aktif = false};
+  }, [model, refresh, tgl]);
+  useEffect(() => {
+    if (!model) return;
+    let aktif = true;
+    setTest(null);
+    get(`/api/backtest?model=${model}`)
+      .then(j => aktif && setTest(j)).catch(e => aktif && setErr(e.message));
+    return () => {aktif = false};
+  }, [model]);
+
+  useEffect(() => {
+    setLog(null);
+    if (!pred) return;
+    let aktif = true;
+    get(`/api/catatan?model=${model}`)
+      .then(j => aktif && setLog(j)).catch(e => aktif && setErr(e.message));
+    return () => {aktif = false};
+  }, [pred]);
+
+  let hero = h('p', {className: 'mute'}, err || 'Mengambil data dan menjalankan model…');
+  let depan = null;
+  if (pred) {
+    const n = pred.history.findIndex(p => p[0] === pred.as_of);
+    hero = h('div', null,
+      h('div', null, 'Perkiraan harga penutupan ', pred.target_date),
+      h('div', {className: 'big num'}, usd(pred.predicted)),
+      h('div', {className: 'num'}, (pred.return >= 0 ? 'naik ' : 'turun ') + Math.abs(pred.return * 100).toFixed(2) +
+        '% dari ' + usd(pred.close) + ' (' + pred.as_of + ')'),
+      pred.actual != null && h('div', {className: 'num'}, 'Aktual ' + usd(pred.actual) + ', selisih ' +
+        (Math.abs(pred.predicted / pred.actual - 1) * 100).toFixed(2) + '%'),
+      pred.warning && h('p', {className: 'warn'}, pred.warning));
+    depan = h(Grafik, {
+      tanggal: [...pred.history.slice(0, n + 1).map(p => p[0]), ...Array(7).fill(pred.target_date)],
+      series: [
+        {nama: 'Harga aktual', warna: 'var(--act)', titik: pred.history.map((p, i) => [i, p[1]])},
+        {nama: 'Prediksi', warna: 'var(--btc)', putus: true, titik: [[n, pred.close], [n + 7, pred.predicted]]}]});
+  }
+
+  return h(React.Fragment, null,
+    h('div', {className: 'bar'},
+      h('h1', null, 'Prediksi Bitcoin 7 hari'),
+      h('div', null,
+        h('input', {type: 'date', 'aria-label': 'Tanggal yang diprediksi', min: batas.min_date, max: batas.max_date,
+          value: tgl || batas.target_date || '', onChange: e => {setRefresh(0); setTgl(e.target.value)}}), ' ',
+        h('select', {value: model, 'aria-label': 'Model', onChange: e => {setRefresh(0); setModel(e.target.value)}},
+          list.map(m => h('option', {key: m, value: m}, m.replace('_', ' + ').toUpperCase()))), ' ',
+        h('button', {onClick: () => setRefresh(refresh + 1)}, 'Perbarui data'))),
+    h('div', {className: 'hero', 'aria-live': 'polite'}, hero),
+    depan,
+    log && h('div', null,
+      h('h2', null, '7 tanggal ke depan'),
+      Tabel(['Target', 'Dari data', 'Harga saat itu', 'Prediksi', 'Arah'], log.tujuh.map(r =>
+        [r.target, r.as_of, usd(r.close_asof), usd(r.predicted), arah(r.predicted, r.close_asof)])),
+      h('h2', null, 'Catatan prediksi'),
+      h('p', null, log.dinilai ? `Arah benar ${(100 * log.benar / log.dinilai).toFixed(1)}% (${log.benar} dari ${log.dinilai})`
+        : 'Belum ada prediksi yang jatuh tempo.'),
+      log.catatan.length ? Tabel(['Target', 'Dari data', 'Prediksi', 'Arah', 'Aktual', 'Hasil'], log.catatan.map(r =>
+        [r.target, r.as_of, usd(r.predicted), arah(r.predicted, r.close_asof), r.aktual == null ? '-' : usd(r.aktual),
+          r.benar == null ? 'menunggu' : r.benar ? 'benar' : 'salah']))
+        : h('p', {className: 'warn'}, 'Catatan masih kosong. Pencatatan hanya berjalan kalau data terbaru berhasil diunduh.')),
+    h('h2', null, 'Performa pada data uji'),
+    test ? h('div', null,
+      h('table', null, h('tbody', null, Object.entries(test.metrics).map(([k, v]) =>
+        h('tr', {key: k}, h('td', null, k),
+          h('td', null, k === 'R2' ? v.toFixed(4) : k.includes('%') ? v.toFixed(2) : usd(v)))))),
+      h(Grafik, {tanggal: test.series.map(r => r[0]), series: [
+        {nama: 'Aktual', warna: 'var(--act)', titik: test.series.map((r, i) => [i, r[1]])},
+        {nama: 'Prediksi', warna: 'var(--btc)', titik: test.series.map((r, i) => [i, r[2]])}]}))
+      : h('p', {className: 'mute'}, 'Menghitung…'),
+    pred && err && h('p', {className: 'warn'}, err),
+    h('p', {className: 'mute'}, 'Proyek penelitian, bukan saran investasi.'));
+}
+ReactDOM.createRoot(document.getElementById('root')).render(h(App));
+</script>
+</body>
+</html>

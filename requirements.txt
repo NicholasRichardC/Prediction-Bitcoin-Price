@@ -1,10 +1,12 @@
+fastapi
+uvicorn
 streamlit>=1.50
 tensorflow
-keras==3.16.0
+xgboost
 scikit-learn==1.10.0
 scipy
 pandas
-numpy
+numpy<2.6
 joblib
 requests
 yfinance

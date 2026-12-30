@@ -1,0 +1,49 @@
+{
+  "channels": [
+    "BTC_Open_r",
+    "BTC_High_r",
+    "BTC_Low_r",
+    "BTC_Close_r",
+    "BTC_Volume_r",
+    "Gold_r",
+    "Oil_WTI_r",
+    "Interest_Rate_d",
+    "CPI_mom",
+    "SP500_r",
+    "NASDAQ_r",
+    "MACD_pct"
+  ],
+  "hp": {
+    "seq_len": 96,
+    "e_layers": 1,
+    "d_model": 32,
+    "d_ff": 32,
+    "dropout": 0.1,
+    "geomattn_dropout": 0.5,
+    "alpha": 0.3,
+    "wv": "db1",
+    "m": 3,
+    "kernel_size": null,
+    "requires_grad": true,
+    "use_norm": 1,
+    "activation": "gelu",
+    "factor": 1,
+    "l1_weight": 5e-05,
+    "learning_rate": 0.001,
+    "batch_size": 64,
+    "train_epochs": 10,
+    "patience": 3,
+    "pct_start": 0.2
+  },
+  "pred_len": 7,
+  "target": "Target_SimpleRet_7d",
+  "price_formula": "Close_t * (1 + r_hat)",
+  "anomaly": "Forward fill",
+  "fit_end": 3178,
+  "info": {
+    "best_epoch": 10,
+    "epochs_run": 10,
+    "trainable_params": 9959,
+    "device": "cpu"
+  }
+}

@@ -2,7 +2,7 @@
   python prediksi.py --cek   -> cocokkan hasil dengan predictions/*.csv (tanpa internet)
   python prediksi.py         -> prediksi dari data terbaru
 """
-import io, json, os, re, sys, time
+import json, os, re, sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -32,32 +32,12 @@ def _fred_key():
     return key
 
 
-def _fred(sid) -> pd.DataFrame:
-    """Kolom date dan value. Pakai API bila ada key; bila tidak ada atau gagal, pakai CSV publik FRED."""
-    try:
-        r = requests.get("https://api.stlouisfed.org/fred/series/observations", timeout=30,
-                         params={"series_id": sid, "api_key": _fred_key(), "file_type": "json", "observation_start": "2014-01-01"})
-        r.raise_for_status()
-        return pd.DataFrame(r.json()["observations"])
-    except Exception as e:                       # jangan cetak pesannya: URL berisi API key
-        print(f"FRED API dilewati untuk {sid}: {type(e).__name__}")
-    r = requests.get("https://fred.stlouisfed.org/graph/fredgraph.csv", params={"id": sid, "cosd": "2014-01-01"}, timeout=30)
-    r.raise_for_status()
-    f = pd.read_csv(io.StringIO(r.text))
-    f.columns = ["date", "value"]
-    return f
-
-
 def unduh_data() -> pd.DataFrame:
     import yfinance as yf
     today = pd.Timestamp.now(tz="UTC").tz_localize(None).normalize()
 
     def yahoo(ticker):
-        for percobaan in range(4):               # Yahoo kadang membalas kosong sesaat; ulangi dengan jeda
-            df = yf.download(ticker, start=DOWNLOAD_START, interval=FREQ, auto_adjust=False, progress=False)
-            if df is not None and not df.empty:
-                break
-            time.sleep(3 * (percobaan + 1))
+        df = yf.download(ticker, start=DOWNLOAD_START, interval=FREQ, auto_adjust=False, progress=False)
         if df is None or df.empty:
             raise RuntimeError(f"Data Yahoo kosong untuk {ticker}")
         if isinstance(df.columns, pd.MultiIndex):
@@ -72,7 +52,11 @@ def unduh_data() -> pd.DataFrame:
         daily[name] = yahoo(t)["Close"].reindex(daily.index)
     daily.index.name = "Date"
     for name, (sid, lag) in {"Interest_Rate": ("FEDFUNDS", 1), "CPI": ("CPIAUCSL", 15)}.items():
-        f = _fred(sid)
+        r = requests.get("https://api.stlouisfed.org/fred/series/observations", timeout=30,
+                         params={"series_id": sid, "api_key": _fred_key(), "file_type": "json", "observation_start": "2014-01-01"})
+        if not r.ok:                             # jangan tampilkan URL: berisi API key
+            raise RuntimeError(f"FRED gagal ({r.status_code}) untuk {sid}")
+        f = pd.DataFrame(r.json()["observations"])
         f["available"] = (pd.to_datetime(f["date"]) + pd.offsets.MonthEnd(0) + pd.Timedelta(days=lag)).astype("datetime64[ns]")
         f[name] = pd.to_numeric(f["value"], errors="coerce")
         f = f.dropna(subset=[name]).sort_values("available")[["available", name]]
